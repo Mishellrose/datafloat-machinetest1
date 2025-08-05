@@ -1,18 +1,23 @@
 from flask import Flask, request, jsonify
 from flask_sqlalchemy import SQLAlchemy
 from flask_cors import CORS
-<<<<<<< HEAD
 import pickle
 import re
 import nltk
+
+# ✅ Download necessary NLTK resources
+nltk_packages = ['vader_lexicon', 'punkt', 'stopwords']
+for pkg in nltk_packages:
+    try:
+        nltk.data.find(f'tokenizers/{pkg}' if pkg == 'punkt' else f'corpora/{pkg}')
+    except LookupError:
+        nltk.download(pkg)
+
 from nltk.corpus import stopwords
 from nltk.tokenize import word_tokenize
 from nltk.sentiment import SentimentIntensityAnalyzer
 import numpy as np
 from scipy.sparse import hstack
-=======
-from textblob import TextBlob
->>>>>>> 9ddaa02 (hu)
 
 app = Flask(__name__)
 CORS(app)
@@ -21,7 +26,6 @@ CORS(app)
 app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///database.db'
 db = SQLAlchemy(app)
 
-<<<<<<< HEAD
 # Load the trained emotion model and vectorizer
 try:
     with open('emotion_model_final.pkl', 'rb') as f:
@@ -35,8 +39,6 @@ except FileNotFoundError:
     emotion_model = None
     emotion_vectorizer = None
 
-=======
->>>>>>> 9ddaa02 (hu)
 # Models
 class User(db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -48,18 +50,14 @@ class Feedback(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer)
     text = db.Column(db.Text)
-<<<<<<< HEAD
     emotion = db.Column(db.String(20))  # Changed from sentiment to emotion
 
 def preprocess_text_advanced(text):
-    """Advanced text preprocessing with better negation and sentiment handling"""
     if not text:
         return ""
     
-    # Convert to lowercase
     text = str(text).lower()
     
-    # Handle contractions
     contractions = {
         "don't": "do not", "doesn't": "does not", "didn't": "did not",
         "won't": "will not", "can't": "cannot", "couldn't": "could not",
@@ -68,49 +66,37 @@ def preprocess_text_advanced(text):
         "i'm": "i am", "you're": "you are", "he's": "he is", "she's": "she is",
         "it's": "it is", "we're": "we are", "they're": "they are"
     }
-    
     for contraction, expansion in contractions.items():
         text = text.replace(contraction, expansion)
     
-    # Handle negations with better context - mark the entire phrase as negated
     negation_words = ['not', 'no', 'never', 'none', 'nobody', 'nothing', 'neither', 'nowhere', 'hardly', 'barely', 'scarcely']
-    
-    # Split into words and mark negated phrases
     words = text.split()
     processed_words = []
     negate_next = False
     
-    for i, word in enumerate(words):
+    for word in words:
         if word in negation_words:
             negate_next = True
             processed_words.append('NOT_')
         elif negate_next:
-            # Mark the next few words as negated
             processed_words.append(f'NOT_{word}')
             negate_next = False
         else:
             processed_words.append(word)
     
     text = ' '.join(processed_words)
-    
-    # Remove special characters but keep important punctuation for sentiment
     text = re.sub(r'[^a-zA-Z\s_!?]', '', text)
-    
-    # Remove extra whitespace
     text = re.sub(r'\s+', ' ', text).strip()
     
-    # Tokenize and remove stopwords
     try:
         tokens = word_tokenize(text)
         stop_words = set(stopwords.words('english'))
-        # Keep negation markers and important sentiment words
         tokens = [token for token in tokens if token not in stop_words or token.startswith('NOT_') or len(token) > 2]
         return ' '.join(tokens)
     except:
         return text
 
 def extract_sentiment_features(text):
-    """Extract additional sentiment features using VADER"""
     sia = SentimentIntensityAnalyzer()
     scores = sia.polarity_scores(text)
     return {
@@ -121,39 +107,30 @@ def extract_sentiment_features(text):
     }
 
 def get_emotion(text):
-    """Get emotion using the improved trained model with negation correction"""
     if emotion_model is None or emotion_vectorizer is None:
         print("❌ ERROR: Emotion model not loaded!")
         return "neutral"
     
-    # Use the improved trained model
     try:
         processed_text = preprocess_text_advanced(text)
         print(f"Original text: {text}")
         print(f"Processed text: {processed_text}")
         
-        # Vectorize text
         vectorized_text = emotion_vectorizer.transform([processed_text])
         
-        # Extract sentiment features
         sentiment_features = extract_sentiment_features(text)
         sentiment_array = np.array([[sentiment_features['vader_compound'], 
                                    sentiment_features['vader_positive'], 
                                    sentiment_features['vader_negative'], 
                                    sentiment_features['vader_neutral']]])
         
-        # Combine text features with sentiment features
         combined_features = hstack([vectorized_text, sentiment_array])
-        
         prediction = emotion_model.predict(combined_features)[0]
         
-        # Post-processing: Check for negation conflicts
         vader_compound = sentiment_features['vader_compound']
         
-        # If VADER says negative but model predicts positive emotion, adjust
-        if vader_compound < -0.3:  # Strongly negative
+        if vader_compound < -0.3:
             if prediction in ['love', 'happiness', 'fun', 'enthusiasm']:
-                # Convert to appropriate negative emotion
                 if 'hate' in text.lower() or 'angry' in text.lower():
                     prediction = 'hate'
                 elif 'sad' in text.lower():
@@ -162,11 +139,8 @@ def get_emotion(text):
                     prediction = 'worry'
                 else:
                     prediction = 'anger'
-        
-        # If VADER says positive but model predicts negative emotion, adjust
-        elif vader_compound > 0.3:  # Strongly positive
+        elif vader_compound > 0.3:
             if prediction in ['hate', 'anger', 'sadness', 'worry']:
-                # Convert to appropriate positive emotion
                 if 'love' in text.lower():
                     prediction = 'love'
                 elif 'happy' in text.lower():
@@ -183,7 +157,6 @@ def get_emotion(text):
         print(f"❌ Error in emotion prediction: {e}")
         return "neutral"
 
-# Routes
 @app.route('/')
 def home():
     model_status = "✅ Loaded" if emotion_model is not None else "❌ Not found"
@@ -195,18 +168,6 @@ def home():
         "endpoints": ["/signup", "/login", "/feedback", "/admin/feedbacks", "/emotion"]
     })
 
-=======
-    sentiment = db.Column(db.String(20))
-
-# Routes
-<<<<<<< HEAD
->>>>>>> 9ddaa02 (hu)
-=======
-@app.route('/')
-def home():
-    return jsonify({"message": "Flask API is running!", "endpoints": ["/signup", "/login", "/feedback", "/admin/feedbacks"]})
-
->>>>>>> 3a42724 (backedn set)
 @app.route('/signup', methods=['POST'])
 def signup():
     data = request.json
@@ -218,9 +179,7 @@ def signup():
 @app.route('/login', methods=['POST'])
 def login():
     data = request.json
-<<<<<<< HEAD
     
-    # Check for admin login first
     if data['email'] == 'admin' and data['password'] == 'admin123':
         return jsonify({
             "message": "Admin login successful", 
@@ -229,7 +188,6 @@ def login():
             "name": "Administrator"
         })
     
-    # Regular user login
     user = User.query.filter_by(email=data['email'], password=data['password']).first()
     if user:
         return jsonify({
@@ -238,11 +196,6 @@ def login():
             "is_admin": False,
             "name": user.name
         })
-=======
-    user = User.query.filter_by(email=data['email'], password=data['password']).first()
-    if user:
-        return jsonify({"message": "Login successful", "user_id": user.id})
->>>>>>> 9ddaa02 (hu)
     else:
         return jsonify({"message": "Invalid credentials"}), 401
 
@@ -250,7 +203,6 @@ def login():
 def feedback():
     data = request.json
     text = data['text']
-<<<<<<< HEAD
     emotion = get_emotion(text)
     feedback = Feedback(user_id=data['user_id'], text=text, emotion=emotion)
     db.session.add(feedback)
@@ -259,9 +211,7 @@ def feedback():
 
 @app.route('/admin/login', methods=['POST'])
 def admin_login():
-    """Dedicated admin login endpoint"""
     data = request.json
-    
     if data['email'] == 'admin' and data['password'] == 'admin123':
         return jsonify({
             "message": "Admin login successful", 
@@ -271,24 +221,15 @@ def admin_login():
         })
     else:
         return jsonify({"message": "Invalid admin credentials"}), 401
-=======
-    sentiment = get_sentiment(text)
-    feedback = Feedback(user_id=data['user_id'], text=text, sentiment=sentiment)
-    db.session.add(feedback)
-    db.session.commit()
-    return jsonify({"message": "Feedback submitted", "sentiment": sentiment})
->>>>>>> 9ddaa02 (hu)
 
 @app.route('/admin/feedbacks', methods=['GET'])
 def get_all_feedback():
     feedbacks = Feedback.query.all()
-<<<<<<< HEAD
     result = [{"id": f.id, "user_id": f.user_id, "text": f.text, "emotion": f.emotion} for f in feedbacks]
     return jsonify(result)
 
 @app.route('/emotion', methods=['POST'])
 def analyze_emotion():
-    """New endpoint to analyze emotion of any text"""
     data = request.json
     if not data or 'text' not in data:
         return jsonify({"error": "Text field is required"}), 400
@@ -301,25 +242,8 @@ def analyze_emotion():
         "emotion": emotion,
         "model_used": "trained_model" if emotion_model is not None else "fallback"
     })
-=======
-    result = [{"id": f.id, "user_id": f.user_id, "text": f.text, "sentiment": f.sentiment} for f in feedbacks]
-    return jsonify(result)
-
-# Sentiment function
-def get_sentiment(text):
-    polarity = TextBlob(text).sentiment.polarity
-    return "positive" if polarity > 0 else "negative" if polarity < 0 else "neutral"
->>>>>>> 9ddaa02 (hu)
 
 if __name__ == '__main__':
     with app.app_context():
         db.create_all()
-<<<<<<< HEAD
-<<<<<<< HEAD
     app.run(debug=True, port=5001)
-=======
-    app.run(debug=True)
->>>>>>> 9ddaa02 (hu)
-=======
-    app.run(debug=True, port=5001)
->>>>>>> 3a42724 (backedn set)
